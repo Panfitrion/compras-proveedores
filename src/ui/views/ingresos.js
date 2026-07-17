@@ -1,31 +1,26 @@
 // Ingresos del mes: un valor por mes, tres canales, todo dinero que ya entró.
 //
-// Se captura tocando la celda del monto, como en el catálogo. El mes elegido se
-// guarda entre re-renders para no volver siempre al mes actual al guardar.
+// El mes lo manda la barra lateral (ctx.mes), uno solo para toda la app. Se
+// captura tocando la celda del monto, como en el catálogo.
 
 import { repo } from '../../data/repository.js';
 import { CATEGORIAS_INGRESOS, totalIngresos } from '../../domain/finanzas.js';
-import { mesActual } from '../../domain/purchases.js';
 import { formatearDinero } from '../../domain/units.js';
 import { celdaEditable } from '../components/celda.js';
-import { selectorDeMes, totalDestacado } from '../components/mes.js';
+import { totalDestacado } from '../components/mes.js';
 import { crearTabla } from '../components/table.js';
 import { notificarError } from '../components/toast.js';
-import { el, vaciar } from '../dom.js';
+import { el } from '../dom.js';
 
 const ETIQUETAS = { efectivo: 'Efectivo', tarjetas: 'Tarjetas', clientes: 'Clientes' };
 
-let mesSel = null;
-
-export async function vistaIngresos(contenedor, { alCambiar }) {
-  if (!mesSel) mesSel = mesActual();
-  const cuerpo = el('div');
+export async function vistaIngresos(contenedor, { alCambiar, mes }) {
+  const registro = (await repo.obtenerIngreso(mes)) ?? {};
 
   async function guardar(campo, valor) {
-    const actual = (await repo.obtenerIngreso(mesSel)) ?? {};
+    const actual = (await repo.obtenerIngreso(mes)) ?? {};
     try {
-      await repo.guardarIngreso({ ...actual, mes: mesSel, [campo]: valor });
-      await pintar();
+      await repo.guardarIngreso({ ...actual, mes, [campo]: valor });
       alCambiar();
     } catch (error) {
       notificarError(error, 'No se pudo guardar el ingreso');
@@ -33,13 +28,10 @@ export async function vistaIngresos(contenedor, { alCambiar }) {
     }
   }
 
-  async function pintar() {
-    const registro = (await repo.obtenerIngreso(mesSel)) ?? {};
-    vaciar(cuerpo).append(
-      selectorDeMes(mesSel, (m) => {
-        mesSel = m;
-        pintar();
-      }),
+  contenedor.append(
+    el('section.tarjeta', {}, [
+      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Ingresos del mes' })]),
+      el('p.ayuda', { texto: 'Toca un monto para cambiarlo. Es dinero que ya entró.' }),
       crearTabla({
         filas: CATEGORIAS_INGRESOS.map((k) => ({ campo: k, etiqueta: ETIQUETAS[k], valor: registro[k] ?? 0 })),
         columnas: [
@@ -61,16 +53,6 @@ export async function vistaIngresos(contenedor, { alCambiar }) {
         ],
       }),
       totalDestacado('Total de ingresos', totalIngresos(registro)),
-    );
-  }
-
-  await pintar();
-
-  contenedor.append(
-    el('section.tarjeta', {}, [
-      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Ingresos del mes' })]),
-      el('p.ayuda', { texto: 'Toca un monto para cambiarlo. Es dinero que ya entró.' }),
-      cuerpo,
     ]),
   );
 }

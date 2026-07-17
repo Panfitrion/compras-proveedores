@@ -30,9 +30,10 @@
 
       <div class="area">
         <header id="titulo-area" class="area-encabezado"></header>
-        <!-- tabindex="-1" para que pueda recibir el foco del enlace de salto sin
-             entrar en el orden de tabulación. -->
-        <main id="contenido" tabindex="-1"></main>
+        <!-- tabindex="0": recibe el foco del enlace de salto Y es alcanzable con
+             Tab, para que el teclado pueda desplazar la vista aunque no tenga
+             controles (p. ej. el Resumen, que es solo lectura). -->
+        <main id="contenido" tabindex="0"></main>
       </div>
     </div>
 

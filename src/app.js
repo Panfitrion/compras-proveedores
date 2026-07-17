@@ -3,11 +3,12 @@
 import { configurarRepositorio, repo } from './data/repository.js';
 import { localStorageRepo } from './data/localStorageRepo.js';
 import { guardarPreferencia, leerPreferencia } from './data/preferencias.js';
-import { comprasPorMes } from './domain/purchases.js';
+import { mesActual } from './domain/purchases.js';
 import { hayCambiosSinGuardar } from './domain/respaldo.js';
-import { formatearDinero } from './domain/units.js';
+import { VERSION } from './version.js';
 import { pantallaLogin } from './ui/login.js';
 import { notificar } from './ui/components/toast.js';
+import { selectorDeMes } from './ui/components/mes.js';
 import { el, vaciar } from './ui/dom.js';
 import { vistaCatalogo } from './ui/views/catalogo.js';
 import { vistaCompras } from './ui/views/compras.js';
@@ -76,6 +77,11 @@ let sesionIniciada = false;
 // entró con lo del navegador, así que hay que guardar para crear el archivo.
 let baseSesion = null;
 let hayCambios = false;
+
+// El mes en el que se trabaja, uno solo para toda la app. Se controla desde la
+// barra lateral y lo usan Compras, Ingresos, Servicios y Resumen: así el mes se
+// elige una vez, no en cada pantalla.
+let mesSeleccionado = mesActual();
 
 const portadaRaiz = el('div');
 
@@ -186,7 +192,6 @@ async function contadores() {
     productos: productos.length,
     ofertas: ofertas.length,
     compras: compras.length,
-    resumenMes: comprasPorMes(compras, proveedores)[0] ?? null,
   };
 }
 
@@ -224,14 +229,18 @@ function pintarNav(vista, cuentas) {
   }
 }
 
-/** El gasto del mes en curso, siempre visible al pie de la barra lateral. */
-function pintarPie(resumenMes) {
-  vaciar(lateralPie);
-  if (!resumenMes) return;
-
-  lateralPie.append(
-    el('span.lateral-pie-etiqueta', { texto: capitalizar(resumenMes.etiqueta) }),
-    el('strong.lateral-pie-total', { texto: formatearDinero(resumenMes.total) }),
+/**
+ * El pie de la barra lateral: el mes en el que se trabaja (el que manda en todas
+ * las pantallas) y la versión de la app. Cambiar el mes aquí re-renderiza la
+ * vista actual con el mes nuevo.
+ */
+function pintarPie() {
+  vaciar(lateralPie).append(
+    selectorDeMes(mesSeleccionado, (nuevo) => {
+      mesSeleccionado = nuevo;
+      render();
+    }),
+    el('span.lateral-version', { texto: `v${VERSION}` }),
   );
 }
 
@@ -281,17 +290,18 @@ async function render() {
   hayCambios = hayCambiosSinGuardar(await repo.ultimoCambio(), baseSesion);
 
   pintarNav(vista, cuentas);
-  pintarPie(cuentas.resumenMes);
+  pintarPie();
   const acciones = pintarControl(vista);
 
   vaciar(contenido);
   try {
     // `alCambiar` re-renderiza: un dato nuevo cambia los contadores de la barra
-    // lateral y el total del mes, así que nada puede quedarse con una copia
-    // vieja.
+    // lateral, así que nada puede quedarse con una copia vieja.
     await vista.render(contenido, {
       alCambiar: render,
       irA,
+      // El mes en el que se trabaja, uno solo para toda la app.
+      mes: mesSeleccionado,
       // Deja que la vista ponga su acción principal en la barra de control.
       accion: (nodo) => acciones.append(nodo),
     });
@@ -304,10 +314,6 @@ async function render() {
     );
     console.error(error);
   }
-}
-
-function capitalizar(texto) {
-  return texto[0].toUpperCase() + texto.slice(1);
 }
 
 // Navegar entre pantallas re-renderiza, pero solo con sesión: un cambio de hash

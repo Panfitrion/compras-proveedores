@@ -9,7 +9,14 @@
 // aparte que llene una tabla: la tabla es el formulario.
 
 import { repo } from '../../data/repository.js';
-import { comprasPorMes, formatearFecha, totalDeCompra } from '../../domain/purchases.js';
+import {
+  comprasPorMes,
+  formatearFecha,
+  mesActual,
+  mesVecino,
+  nombreDeMes,
+  totalDeCompra,
+} from '../../domain/purchases.js';
 import {
   baseDe,
   formatearCantidad,
@@ -31,7 +38,7 @@ function nuevoBorrador() {
   return { fecha: '', proveedorId: '', notas: '', renglones: [] };
 }
 
-export async function vistaCompras(contenedor, { alCambiar, accion }) {
+export async function vistaCompras(contenedor, { alCambiar, accion, mes }) {
   const [proveedores, productos, ofertas, compras] = await Promise.all([
     repo.listarProveedores(),
     repo.listarProductos(),
@@ -45,7 +52,7 @@ export async function vistaCompras(contenedor, { alCambiar, accion }) {
   // Un renglón cuyo producto se borró dejaría el borrador imposible de guardar.
   borrador.renglones = borrador.renglones.filter((r) => productoPorId.has(r.productoId));
   if (borrador.proveedorId && !proveedorPorId.has(borrador.proveedorId)) borrador.proveedorId = '';
-  if (!borrador.fecha) borrador.fecha = hoy();
+  if (!borrador.fecha) borrador.fecha = fechaPorDefecto(mes);
 
   if (proveedores.length === 0 || productos.length === 0) {
     contenedor.append(
@@ -375,9 +382,10 @@ export async function vistaCompras(contenedor, { alCambiar, accion }) {
           precio,
         })),
       });
+      const fechaGuardada = borrador.fecha;
       borrador = nuevoBorrador();
-      borrador.fecha = hoy();
-      notificar(`Compra registrada · ${total}`, { detalle: `${proveedor}, ${formatearFecha(hoy())}` });
+      borrador.fecha = fechaPorDefecto(mes);
+      notificar(`Compra registrada · ${total}`, { detalle: `${proveedor}, ${formatearFecha(fechaGuardada)}` });
       await pintarHistorial();
       alCambiar();
     } catch (error) {
@@ -392,26 +400,26 @@ export async function vistaCompras(contenedor, { alCambiar, accion }) {
     valor: borrador.notas,
   });
 
-  // --- Historial por mes -------------------------------------------------
+  // --- Compras del mes ---------------------------------------------------
 
   async function pintarHistorial() {
     const actuales = await repo.listarCompras();
     const proveedoresActuales = await repo.listarProveedores();
     vaciar(historial);
 
-    if (actuales.length === 0) {
+    // Solo el mes elegido en la barra lateral: la app entera habla de un mes.
+    const delMes = comprasPorMes(actuales, proveedoresActuales).find((m) => m.mes === mes);
+    if (!delMes) {
       historial.append(
         estadoVacio(
-          'Todavía no has registrado compras.',
-          'Cuando guardes la primera aparecerá aquí, agrupada por mes.',
+          `Sin compras en ${nombreDeMes(mes)}.`,
+          'Registra una arriba, o cambia de mes en la barra lateral.',
         ),
       );
       return;
     }
 
-    for (const mes of comprasPorMes(actuales, proveedoresActuales)) {
-      historial.append(bloqueDeMes(mes, productoPorId, pintarHistorial, alCambiar));
-    }
+    historial.append(bloqueDeMes(delMes, productoPorId, pintarHistorial, alCambiar));
   }
 
   await pintarHistorial();
@@ -419,7 +427,7 @@ export async function vistaCompras(contenedor, { alCambiar, accion }) {
   pintarTicket();
 
   contenedor.append(
-    tarjetasResumen(compras, proveedores),
+    tarjetasResumen(compras, proveedores, mes),
     el('section.tarjeta', {}, [
       el('header.tarjeta-encabezado', {}, [
         el('h3', { texto: 'Registrar una compra' }),
@@ -434,43 +442,43 @@ export async function vistaCompras(contenedor, { alCambiar, accion }) {
       campoNotas,
     ]),
     el('section.tarjeta', {}, [
-      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Historial por mes' })]),
+      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Compras del mes' })]),
       historial,
     ]),
   );
 }
 
 /**
- * Resumen del mes en curso. Es lo primero que se ve al abrir la app y responde
- * la pregunta que trae a alguien aquí: cuánto llevo gastado este mes.
+ * Resumen del mes elegido en la barra lateral: cuánto se gastó, cuántas compras
+ * y a qué proveedor se le compró más, comparado con el mes anterior.
  */
-function tarjetasResumen(compras, proveedores) {
+function tarjetasResumen(compras, proveedores, mes) {
   const meses = comprasPorMes(compras, proveedores);
-  const mes = meses[0];
-  const anterior = meses[1];
+  const actual = meses.find((m) => m.mes === mes);
+  const anterior = meses.find((m) => m.mes === mesVecino(mes, -1));
 
-  if (!mes) {
+  if (!actual) {
     return el('section.resumen', {}, [
       el('article.dato', {}, [
-        el('span.dato-etiqueta', { texto: 'Este mes' }),
+        el('span.dato-etiqueta', { texto: capitalizar(nombreDeMes(mes)) }),
         el('strong.dato-valor', { texto: formatearDinero(0) }),
-        el('small.dato-pie', { texto: 'Sin compras todavía' }),
+        el('small.dato-pie', { texto: 'Sin compras este mes' }),
       ]),
     ]);
   }
 
-  const principal = mes.porProveedor[0];
-  const cambio = anterior ? mes.total - anterior.total : null;
+  const principal = actual.porProveedor[0];
+  const cambio = anterior ? actual.total - anterior.total : null;
 
   return el('section.resumen', {}, [
     el('article.dato', {}, [
-      el('span.dato-etiqueta', { texto: capitalizar(mes.etiqueta) }),
-      el('strong.dato-valor', { texto: formatearDinero(mes.total) }),
+      el('span.dato-etiqueta', { texto: capitalizar(actual.etiqueta) }),
+      el('strong.dato-valor', { texto: formatearDinero(actual.total) }),
       el('small.dato-pie', {}, [
         // Comparar contra el mes anterior solo si existe: inventar un "+100%"
         // contra la nada no dice nada.
         cambio === null
-          ? 'Primer mes registrado'
+          ? 'Sin mes anterior que comparar'
           : el(`span.tendencia${cambio > 0 ? '.es-sube' : '.es-baja'}`, {
               texto:
                 cambio === 0
@@ -481,19 +489,24 @@ function tarjetasResumen(compras, proveedores) {
     ]),
     el('article.dato', {}, [
       el('span.dato-etiqueta', { texto: 'Compras' }),
-      el('strong.dato-valor', { texto: String(mes.compras.length) }),
+      el('strong.dato-valor', { texto: String(actual.compras.length) }),
       el('small.dato-pie', {
-        texto: `Promedio ${formatearDinero(mes.total / mes.compras.length)}`,
+        texto: `Promedio ${formatearDinero(actual.total / actual.compras.length)}`,
       }),
     ]),
     el('article.dato', {}, [
       el('span.dato-etiqueta', { texto: 'Proveedor principal' }),
       el('strong.dato-valor.es-texto', { texto: principal.proveedor.nombre }),
       el('small.dato-pie', {
-        texto: `${formatearDinero(principal.total)} · ${Math.round((principal.total / mes.total) * 100)}% del mes`,
+        texto: `${formatearDinero(principal.total)} · ${Math.round((principal.total / actual.total) * 100)}% del mes`,
       }),
     ]),
   ]);
+}
+
+/** La fecha con la que arranca una compra nueva: hoy si es el mes en curso, o el día 1 si es otro mes. */
+function fechaPorDefecto(mes) {
+  return mes === mesActual() ? hoy() : `${mes}-01`;
 }
 
 function detalleDeProveedor(proveedor, ofertas) {

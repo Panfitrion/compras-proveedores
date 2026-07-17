@@ -133,8 +133,15 @@ body {
   transform: translateY(0);
 }
 
+/* El área de contenido es enfocable (para poder desplazarla con teclado). El
+   anillo solo con navegación por teclado, no al recibir el foco del salto. */
 main:focus {
   outline: none;
+}
+
+main:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -3px;
 }
 
 /* Armazón ----------------------------------------------------------------- */
@@ -310,15 +317,21 @@ main:focus {
   padding: 10px 6px 0;
 }
 
-.lateral-pie-etiqueta {
-  color: var(--tenue);
-  font-size: 11px;
+/* El mes en el que se trabaja, y la versión, al pie de la barra lateral. */
+.lateral-pie .selector-mes {
+  gap: 4px;
+  justify-content: space-between;
+  margin-bottom: 6px;
 }
 
-.lateral-pie-total {
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+.lateral-pie .selector-mes-etiqueta {
+  font-size: 13px;
+  min-width: 0;
+}
+
+.lateral-version {
+  color: var(--tenue);
+  font-size: 11px;
 }
 
 /* Área y barra de control -------------------------------------------------
@@ -1470,6 +1483,12 @@ main {
   display: flex;
   gap: 10px;
   margin-bottom: 14px;
+}
+
+/* 2.5.8: las flechas son de un solo carácter; sin ancho mínimo caen bajo 24px. */
+.selector-mes .boton-icono {
+  min-width: 24px;
+  text-align: center;
 }
 
 .selector-mes-etiqueta {

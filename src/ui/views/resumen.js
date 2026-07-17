@@ -3,8 +3,8 @@
 // Es lo que pidió el usuario —saber cuánto fue cada cosa, no el saldo— y por eso
 // aquí no hay ninguna operación entre categorías.
 //
-// Es solo lectura: la captura vive en las vistas de Ingresos y Servicios y en el
-// registro de Compras.
+// El mes lo manda la barra lateral (ctx.mes). Es solo lectura: la captura vive
+// en Ingresos, Servicios y Compras.
 
 import { repo } from '../../data/repository.js';
 import {
@@ -14,11 +14,10 @@ import {
   totalIngresos,
   totalServicios,
 } from '../../domain/finanzas.js';
-import { comprasPorMes, mesActual } from '../../domain/purchases.js';
+import { comprasPorMes } from '../../domain/purchases.js';
 import { formatearDinero } from '../../domain/units.js';
-import { selectorDeMes } from '../components/mes.js';
 import { crearTabla } from '../components/table.js';
-import { el, estadoVacio, vaciar } from '../dom.js';
+import { el, estadoVacio } from '../dom.js';
 
 const ETIQUETAS_INGRESOS = { efectivo: 'Efectivo', tarjetas: 'Tarjetas', clientes: 'Clientes' };
 const ETIQUETAS_SERVICIOS = {
@@ -29,47 +28,30 @@ const ETIQUETAS_SERVICIOS = {
   limpieza: 'Limpieza',
 };
 
-let mesSel = null;
+export async function vistaResumen(contenedor, { mes }) {
+  const [compras, proveedores, ingreso, servicio] = await Promise.all([
+    repo.listarCompras(),
+    repo.listarProveedores(),
+    repo.obtenerIngreso(mes),
+    repo.obtenerServicios(mes),
+  ]);
+  const mesCompras = comprasPorMes(compras, proveedores).find((m) => m.mes === mes);
+  const totalCompras = mesCompras?.total ?? 0;
 
-export async function vistaResumen(contenedor) {
-  if (!mesSel) mesSel = mesActual();
-  const cuerpo = el('div');
-
-  async function pintar() {
-    const [compras, proveedores, ingreso, servicio] = await Promise.all([
-      repo.listarCompras(),
-      repo.listarProveedores(),
-      repo.obtenerIngreso(mesSel),
-      repo.obtenerServicios(mesSel),
-    ]);
-    const mesCompras = comprasPorMes(compras, proveedores).find((m) => m.mes === mesSel);
-    const totalCompras = mesCompras?.total ?? 0;
-
-    vaciar(cuerpo).append(
-      selectorDeMes(mesSel, (m) => {
-        mesSel = m;
-        pintar();
-      }),
+  contenedor.append(
+    el('section.tarjeta', {}, [
+      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Resumen del mes' })]),
+      el('p.ayuda', { texto: 'Cuánto fue de cada cosa. Cada bloque va por su lado.' }),
       // Los tres números, uno al lado del otro. Sin restas: solo "cuánto fue".
       el('section.resumen', {}, [
         tile('Compras', totalCompras),
         tile('Servicios', totalServicios(servicio)),
         tile('Ingresos', totalIngresos(ingreso)),
       ]),
-      bloqueCompras(mesCompras),
-      bloqueServicios(servicio),
-      bloqueIngresos(ingreso),
-    );
-  }
-
-  await pintar();
-
-  contenedor.append(
-    el('section.tarjeta', {}, [
-      el('header.tarjeta-encabezado', {}, [el('h3', { texto: 'Resumen del mes' })]),
-      el('p.ayuda', { texto: 'Cuánto fue de cada cosa. Cada bloque va por su lado.' }),
-      cuerpo,
     ]),
+    bloqueCompras(mesCompras),
+    bloqueServicios(servicio),
+    bloqueIngresos(ingreso),
   );
 }
 
