@@ -1,0 +1,1464 @@
+/* =========================================================================
+   Compras y proveedores — lenguaje de software de gestión
+   =========================================================================
+
+   Inspirado en la estructura de Odoo, con identidad propia. Lo que se toma
+   prestado es lo que hace que un ERP se lea como herramienta seria, y NO es el
+   color:
+
+     1. La HOJA: el contenido vive sobre una superficie blanca acotada que flota
+        en un fondo gris. Separa "el registro" del "escritorio".
+     2. La BARRA DE CONTROL: dónde estás y qué puedes hacer, siempre arriba.
+     3. Los BOTONES-ESTADÍSTICA: las cifras del contexto, a un vistazo.
+     4. Las LISTAS DENSAS: encabezados pequeños, filas apretadas, números a la
+        derecha, total en negrita al pie.
+
+   El acento es verde petróleo, no el morado de Odoo: ese morado es la marca de
+   un producto ajeno y copiarlo haría que esto pareciera un Odoo pirata.
+
+   SIN CRISTAL. La versión anterior usaba backdrop-filter. El software de
+   gestión es opaco a propósito: lo que importa son los datos, y un panel
+   translúcido pone un fondo bonito a competir con una tabla de números. Todo lo
+   de aquí es sólido.
+
+   Pantalla objetivo: MacBook Air 13" (1440x900). ~800px de alto útiles bajo el
+   cromo del navegador, y de ahí la densidad.
+
+   Sistema de formas (deliberadamente mixto, documentado):
+     hojas y tarjetas   6px    (un ERP no es una app de fotos: esquinas sobrias)
+     controles y campos 4px
+     insignias          completo
+   ========================================================================= */
+
+:root {
+  color-scheme: light dark;
+
+  --radio-hoja: 6px;
+  --radio-control: 4px;
+
+  --fuente: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  /* Tema claro */
+  --fondo: #eceef1;          /* el escritorio gris bajo la hoja */
+  --hoja: #ffffff;           /* la hoja */
+  --hoja-tenue: #f7f8f9;     /* zonas de apoyo dentro de la hoja */
+  --cromo: #ffffff;          /* barras: lateral y control */
+  --texto: #1a1d21;
+  --tenue: #62676d;
+  --linea: #dfe2e6;
+  --linea-suave: #eaecef;
+
+  /* Verde petróleo: no es el morado de Odoo ni el azul de todas las apps. */
+  --acento: #0c6357;
+  --acento-relleno: #0c6357;   /* fondo bajo texto blanco: verificado >= 4.5:1 */
+  --acento-suave: #e3f0ee;
+  --acento-borde: #9fc9c2;
+
+  --exito: #1a7f45;
+  --error: #b3261e;
+  --error-suave: #fdecea;
+  --aviso: #8a6100;
+  --aviso-suave: #fff6e5;
+
+  --sombra-hoja: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 4%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #111417;
+    --hoja: #1b1f23;
+    --hoja-tenue: #21262b;
+    --cromo: #1b1f23;
+    --texto: #e8eaed;
+    --tenue: #9aa1a9;
+    --linea: #2f353b;
+    --linea-suave: #262b30;
+
+    --acento: #3fbfa8;              /* color de interfaz: bordes, foco, iconos */
+    --acento-relleno: #0d6f61;      /* fondo bajo texto blanco */
+    --acento-suave: #12312c;
+    --acento-borde: #2c5f57;
+
+    --exito: #4ade80;
+    --error: #f87171;
+    --error-suave: #331917;
+    --aviso: #ffd426;
+    --aviso-suave: #33290f;
+
+    --sombra-hoja: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 3px rgb(0 0 0 / 20%);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--fondo);
+  color: var(--texto);
+  font-family: var(--fuente);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Enlace de salto ---------------------------------------------------------
+   Fuera de la vista hasta que recibe el foco con Tab. No se oculta con
+   display:none porque eso lo sacaría del orden de tabulación y dejaría de
+   existir justo para quien lo necesita. */
+
+.salto {
+  background: var(--acento-relleno);
+  border-radius: 0 0 var(--radio-control) 0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  left: 0;
+  padding: 8px 14px;
+  position: fixed;
+  text-decoration: none;
+  top: 0;
+  transform: translateY(-110%);
+  transition: transform 0.15s ease;
+  z-index: 200;
+}
+
+.salto:focus {
+  transform: translateY(0);
+}
+
+main:focus {
+  outline: none;
+}
+
+/* Armazón ----------------------------------------------------------------- */
+
+.marco {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  height: 100dvh;
+  transition: grid-template-columns 0.16s ease;
+}
+
+/* Oculta: la columna se cierra a cero. Se usa grid-template-columns y no
+   display:none para que la transición exista; y `overflow:hidden` en .lateral
+   evita que el contenido se desborde mientras se cierra. */
+.marco.es-lateral-oculta {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.marco.es-lateral-oculta .lateral {
+  /* Fuera del orden de tabulación además de fuera de la vista: una barra de
+     ancho cero cuyos botones siguen recibiendo el Tab es una trampa. */
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marco {
+    transition: none;
+  }
+}
+
+/* El botón del menú vive en la barra de control, no en la lateral: si viviera
+   dentro, al ocultarla se iría con ella. */
+.boton-menu {
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  color: var(--tenue);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  /* 24x24 es el suelo de WCAG 2.5.8 para una zona pulsable. */
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  width: 26px;
+}
+
+.boton-menu:hover {
+  background: var(--hoja-tenue);
+  color: var(--texto);
+}
+
+.boton-menu:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+/* Barra lateral ----------------------------------------------------------- */
+
+.lateral {
+  background: var(--cromo);
+  border-right: 1px solid var(--linea);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  padding: 0 0 8px;
+}
+
+.lateral-encabezado {
+  border-bottom: 1px solid var(--linea-suave);
+  padding: 12px 14px;
+}
+
+.lateral-encabezado h1 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.lateral-encabezado p {
+  color: var(--tenue);
+  font-size: 11.5px;
+  margin: 0;
+}
+
+.lateral-nav {
+  flex: 1;
+  padding: 8px 8px 0;
+}
+
+.lateral-grupo {
+  color: var(--tenue);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 12px 0 3px;
+  padding: 0 6px;
+  text-transform: uppercase;
+}
+
+.lateral-grupo:first-child {
+  margin-top: 0;
+}
+
+.lateral-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lateral-item {
+  align-items: center;
+  appearance: none;
+  background: none;
+  border: none;
+  /* La barra vertical de acento marca la sección activa: es más sobria que un
+     relleno de color y no compite con los datos. */
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radio-control) var(--radio-control) 0;
+  color: var(--texto);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 13px;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 5px 8px;
+  text-align: left;
+  width: 100%;
+}
+
+.lateral-item:hover:not(.es-activa) {
+  background: var(--hoja-tenue);
+}
+
+.lateral-item.es-activa {
+  background: var(--acento-suave);
+  border-left-color: var(--acento);
+  color: var(--acento);
+  font-weight: 600;
+}
+
+.lateral-item:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+
+.lateral-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lateral-cuenta {
+  color: var(--tenue);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lateral-item.es-activa .lateral-cuenta {
+  color: var(--acento);
+}
+
+.lateral-pie {
+  border-top: 1px solid var(--linea-suave);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 8px 8px 0;
+  padding: 10px 6px 0;
+}
+
+.lateral-pie-etiqueta {
+  color: var(--tenue);
+  font-size: 11px;
+}
+
+.lateral-pie-total {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Área y barra de control -------------------------------------------------
+   La barra de control de un ERP: dónde estás a la izquierda, qué puedes hacer
+   a la derecha. Se queda fija mientras el contenido desplaza debajo. */
+
+.area {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.area-encabezado {
+  align-items: center;
+  background: var(--cromo);
+  border-bottom: 1px solid var(--linea);
+  display: flex;
+  flex: none;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 8px 16px;
+}
+
+.migas {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.migas h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.migas p {
+  color: var(--tenue);
+  font-size: 11.5px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.area-acciones {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+main {
+  overflow-y: auto;
+  padding: 14px 16px 28px;
+}
+
+/* La hoja ----------------------------------------------------------------
+   El contenido vive sobre papel blanco acotado, flotando en el escritorio
+   gris. Es lo que más hace por la sensación de "software de gestión". */
+
+.tarjeta {
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-hoja);
+  box-shadow: var(--sombra-hoja);
+  margin-bottom: 12px;
+  padding: 0;
+}
+
+.tarjeta-encabezado {
+  align-items: center;
+  border-bottom: 1px solid var(--linea-suave);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 9px 14px;
+}
+
+.tarjeta h3 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  margin: 0;
+}
+
+/* Todo lo que no sea encabezado, lista o tabla lleva el acolchado de la hoja. */
+.tarjeta > .form,
+.tarjeta > .ayuda,
+.tarjeta > .paso,
+.tarjeta > .ticket,
+.tarjeta > .selector,
+.tarjeta > .campo-notas,
+.tarjeta > div:not(.tabla-contenedor):not(.mes) {
+  margin-left: 14px;
+  margin-right: 14px;
+}
+
+.tarjeta > .form:first-child,
+.tarjeta > .ayuda:first-child {
+  margin-top: 12px;
+}
+
+.tarjeta > *:last-child {
+  margin-bottom: 12px;
+}
+
+.tarjeta > .tabla-contenedor:last-child {
+  margin-bottom: 0;
+}
+
+.paso {
+  color: var(--tenue);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 14px 14px 6px;
+  text-transform: uppercase;
+}
+
+.ayuda {
+  color: var(--tenue);
+  font-size: 11.5px;
+  margin: 0 0 10px;
+  max-width: 78ch;
+}
+
+.ayuda-suelta {
+  margin-bottom: 8px;
+}
+
+.tenue {
+  color: var(--tenue);
+}
+
+/* Botones-estadística ----------------------------------------------------
+   Los recuadros de cifras del contexto que un ERP pone en la cabecera de un
+   registro. Aquí responden la pregunta que trae a alguien a la app: cuánto
+   llevo gastado este mes. */
+
+.resumen {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  margin-bottom: 12px;
+}
+
+.dato {
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-hoja);
+  box-shadow: var(--sombra-hoja);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 9px 12px;
+  /* La franja de acento a la izquierda es la firma del stat button. */
+  border-left: 3px solid var(--acento);
+}
+
+.dato-etiqueta {
+  color: var(--tenue);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dato-valor {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.dato-valor.es-texto {
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dato-pie {
+  color: var(--tenue);
+  font-size: 11px;
+}
+
+.tendencia.es-sube {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.tendencia.es-baja {
+  color: var(--exito);
+  font-weight: 600;
+}
+
+/* Catálogo ---------------------------------------------------------------- */
+
+.catalogo {
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+/* Campos ------------------------------------------------------------------
+   Etiqueta a la izquierda y valor a la derecha: es la firma de un formulario
+   de ERP y lo que más lo diferencia de un formulario de web. */
+
+.form-campos {
+  display: grid;
+  gap: 6px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.campo {
+  align-items: baseline;
+  display: grid;
+  gap: 0 10px;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+
+/* Sin esto, `hidden` no oculta nada: el `display: grid` de arriba es una regla
+   de autor y gana al `[hidden] { display: none }` del navegador. */
+.campo[hidden] {
+  display: none;
+}
+
+.campo-completo {
+  grid-column: 1 / -1;
+}
+
+.campo label {
+  color: var(--tenue);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.campo input,
+.campo select,
+.campo textarea,
+.campo-fecha,
+.campo-notas,
+.buscador,
+.campo-numero {
+  background: var(--hoja);
+  border: 1px solid transparent;
+  /* El subrayado, no la caja: en Odoo el campo es una línea que solo se vuelve
+     caja al enfocarlo. Rinde mucho más en pantallas densas. */
+  border-bottom: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  transition: border-color 0.1s ease, background 0.1s ease;
+}
+
+.campo input,
+.campo select,
+.campo textarea {
+  width: 100%;
+}
+
+.campo input:hover,
+.campo select:hover,
+.campo textarea:hover {
+  background: var(--hoja-tenue);
+}
+
+/* El foco necesita un anillo, no solo un borde teñido: un cambio de color en
+   una línea de 1px cumple la norma de milagro y no lo ve nadie tabulando. */
+.campo input:focus,
+.campo select:focus,
+.campo textarea:focus,
+.campo-fecha:focus,
+.campo-notas:focus,
+.buscador:focus,
+.campo-numero:focus {
+  background: var(--hoja);
+  border-color: var(--acento);
+  box-shadow: 0 0 0 2px var(--acento-suave);
+  outline: none;
+}
+
+.campo [aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.campo-error {
+  color: var(--error);
+  display: block;
+  font-size: 11px;
+  grid-column: 2;
+  min-height: 13px;
+}
+
+.form-acciones {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.form-mensaje {
+  font-size: 12px;
+  margin: 0;
+}
+
+.form-mensaje.es-exito {
+  color: var(--exito);
+}
+
+.form-mensaje.es-error {
+  color: var(--error);
+}
+
+/* Botones ----------------------------------------------------------------- */
+
+.boton-principal,
+.boton-secundario,
+.boton-peligro {
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 12px;
+  transition: filter 0.1s ease;
+  white-space: nowrap;
+}
+
+.boton-principal {
+  background: var(--acento-relleno);
+  color: #fff;
+}
+
+.boton-secundario {
+  background: var(--hoja);
+  border-color: var(--linea);
+  color: var(--texto);
+  display: inline-block;
+}
+
+.boton-peligro {
+  background: transparent;
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.boton-principal:hover:not(:disabled),
+.boton-peligro:hover {
+  filter: brightness(1.12);
+}
+
+.boton-secundario:hover {
+  background: var(--hoja-tenue);
+}
+
+.boton-principal:active:not(:disabled),
+.boton-secundario:active,
+.boton-peligro:active {
+  transform: translateY(1px);
+}
+
+.boton-principal:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+.boton-principal:focus-visible,
+.boton-secundario:focus-visible,
+.boton-peligro:focus-visible,
+.boton-icono:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+.acciones-fila {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.acciones-fila input[type="file"] {
+  display: none;
+}
+
+.boton-icono {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  color: var(--tenue);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  /* 24px de alto mínimo: es el suelo de WCAG 2.5.8 para una zona pulsable.
+     Con el acolchado anterior medía 23 y lo incumplía por un píxel. */
+  min-height: 24px;
+  padding: 3px 8px;
+}
+
+.boton-icono:hover {
+  background: var(--hoja-tenue);
+  color: var(--texto);
+}
+
+.boton-icono.es-armado {
+  background: var(--error-suave);
+  border-color: var(--error);
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* Fichas ------------------------------------------------------------------ */
+
+.buscador {
+  border: 1px solid var(--linea);
+  margin-bottom: 8px;
+  max-width: 240px;
+  width: 100%;
+}
+
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ficha {
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.ficha:hover:not(:disabled) {
+  background: var(--hoja-tenue);
+  border-color: var(--acento-borde);
+}
+
+.ficha:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ficha:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+.ficha.es-activa {
+  background: var(--acento-relleno);
+  border-color: var(--acento-relleno);
+  color: #fff;
+}
+
+.ficha:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.ficha-titulo {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ficha-detalle {
+  color: var(--tenue);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha.es-activa .ficha-detalle {
+  color: rgb(255 255 255 / 82%);
+}
+
+.fichas-vacio {
+  color: var(--tenue);
+  font-size: 12px;
+  margin: 2px 0;
+}
+
+/* Captura ----------------------------------------------------------------- */
+
+.campo-notas {
+  border: 1px solid var(--linea);
+  margin-top: 10px;
+  width: 100%;
+}
+
+.ticket-renglones {
+  display: flex;
+  flex-direction: column;
+}
+
+.renglon {
+  align-items: center;
+  border-bottom: 1px solid var(--linea-suave);
+  display: flex;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.renglon:last-child {
+  border-bottom: none;
+}
+
+.renglon-producto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.renglon-producto strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.renglon-producto small {
+  color: var(--tenue);
+  font-size: 10.5px;
+}
+
+.renglon-campo {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.campo-numero {
+  border: 1px solid var(--linea);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 84px;
+}
+
+.renglon-campo .unidad,
+.renglon-campo .moneda {
+  color: var(--tenue);
+  font-size: 11.5px;
+  min-width: 8px;
+}
+
+@media (max-width: 560px) {
+  .renglon {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .renglon-producto {
+    flex-basis: 100%;
+  }
+}
+
+/* Celda editable ---------------------------------------------------------
+   Tocas, escribes, sales. El botón se ve como texto plano hasta que pasas por
+   encima: una tabla llena de cajas de texto sería ilegible, pero una tabla que
+   no da ninguna pista de que se puede editar sería un secreto. */
+
+.celda-vista {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  color: inherit;
+  cursor: text;
+  display: block;
+  font: inherit;
+  margin: -2px -5px;
+  padding: 2px 5px;
+  text-align: inherit;
+  width: calc(100% + 10px);
+}
+
+.celda-vista:hover {
+  background: var(--hoja);
+  border-color: var(--linea);
+}
+
+.celda-vista:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -1px;
+}
+
+.celda-vista.es-vacia {
+  color: var(--tenue);
+}
+
+.celda-input {
+  background: var(--hoja);
+  border: 1px solid var(--acento);
+  border-radius: var(--radio-control);
+  box-shadow: 0 0 0 2px var(--acento-suave);
+  color: var(--texto);
+  font: inherit;
+  margin: -3px -6px;
+  padding: 2px 5px;
+  text-align: inherit;
+  width: calc(100% + 12px);
+}
+
+.celda-input:focus {
+  outline: none;
+}
+
+/* Mientras se guarda, el valor nuevo ya está en pantalla pero atenuado: si el
+   guardado falla, la celda vuelve al valor anterior. */
+.celda-guardando {
+  opacity: 0.5;
+}
+
+/* Listas densas ----------------------------------------------------------
+   La list view de un ERP: encabezados diminutos, filas apretadas, números a la
+   derecha con cifras tabulares. Va a sangre dentro de la hoja, sin acolchado
+   lateral, para que las líneas la crucen entera. */
+
+.tabla-contenedor {
+  overflow-x: auto;
+}
+
+.tabla {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.tabla th,
+.tabla td {
+  border-bottom: 1px solid var(--linea-suave);
+  padding: 5px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tabla th {
+  background: var(--hoja-tenue);
+  border-bottom: 1px solid var(--linea);
+  color: var(--tenue);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  position: sticky;
+  text-transform: uppercase;
+  top: 0;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.tabla tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tabla tbody tr:hover {
+  background: var(--acento-suave);
+}
+
+.al-derecha {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.es-mejor {
+  color: var(--exito);
+  font-weight: 600;
+}
+
+.insignia {
+  background: var(--acento-suave);
+  border: 1px solid var(--acento-borde);
+  border-radius: 999px;
+  color: var(--acento);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-left: 6px;
+  padding: 0 6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.alternativas {
+  display: flex;
+  flex-direction: column;
+}
+
+.alternativas small {
+  color: var(--tenue);
+  font-size: 10.5px;
+}
+
+/* Totales y avisos -------------------------------------------------------- */
+
+.total {
+  align-items: center;
+  border-top: 2px solid var(--linea);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.total strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.estado-vacio {
+  background: var(--hoja-tenue);
+  border: 1px dashed var(--linea);
+  border-radius: var(--radio-control);
+  color: var(--tenue);
+  padding: 18px;
+  text-align: center;
+}
+
+.estado-vacio p {
+  color: var(--texto);
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+
+.estado-vacio small {
+  display: block;
+  font-size: 11.5px;
+  margin: 0 auto;
+  max-width: 62ch;
+}
+
+/* Historial por mes ------------------------------------------------------- */
+
+.mes {
+  border-top: 1px solid var(--linea);
+}
+
+.mes:first-child {
+  border-top: none;
+}
+
+.mes-encabezado {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 8px 14px 0;
+}
+
+.mes-encabezado h3 {
+  color: var(--texto);
+  font-size: 12.5px;
+  letter-spacing: -0.005em;
+  margin: 0;
+  text-transform: none;
+}
+
+.mes-acciones {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.mes-total {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.desglose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 6px 14px 8px;
+  padding: 0;
+}
+
+.desglose li {
+  background: var(--hoja-tenue);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  display: flex;
+  font-size: 11px;
+  gap: 6px;
+  padding: 1px 8px;
+}
+
+.desglose strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notificaciones ---------------------------------------------------------- */
+
+#notificaciones {
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  position: fixed;
+  right: 14px;
+  width: 330px;
+  z-index: 100;
+}
+
+.toast {
+  align-items: flex-start;
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-hoja);
+  box-shadow: 0 4px 16px rgb(16 24 40 / 14%);
+  display: flex;
+  gap: 9px;
+  opacity: 0;
+  padding: 9px 11px;
+  pointer-events: auto;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.toast.es-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* La barra de color dice el tipo de aviso sin tener que leerlo. */
+.toast-marca {
+  align-self: stretch;
+  border-radius: 999px;
+  flex: none;
+  width: 3px;
+}
+
+.toast.es-exito .toast-marca {
+  background: var(--exito);
+}
+
+.toast.es-error .toast-marca {
+  background: var(--error);
+}
+
+.toast.es-info .toast-marca {
+  background: var(--acento);
+}
+
+.toast-cuerpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.toast-cuerpo strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.toast-cuerpo small {
+  color: var(--tenue);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.toast-cerrar {
+  background: none;
+  border: none;
+  border-radius: var(--radio-control);
+  color: var(--tenue);
+  cursor: pointer;
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 4px;
+}
+
+.toast-cerrar:hover {
+  background: var(--hoja-tenue);
+  color: var(--texto);
+}
+
+.toast-cerrar:focus-visible {
+  outline: 2px solid var(--acento);
+}
+
+/* Accesibilidad ----------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Reporte imprimible ------------------------------------------------------ */
+
+#impresion {
+  display: none;
+}
+
+@media print {
+  .marco,
+  #notificaciones {
+    display: none !important;
+  }
+
+  #impresion {
+    display: block;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  @page {
+    margin: 18mm;
+  }
+}
+
+.reporte-encabezado {
+  border-bottom: 2px solid #000;
+  margin-bottom: 18px;
+  padding-bottom: 8px;
+}
+
+.reporte-encabezado h1 {
+  font-size: 20pt;
+  margin: 0;
+}
+
+.reporte-encabezado p {
+  color: #444;
+  margin: 2px 0 0;
+}
+
+.reporte h2 {
+  font-size: 12pt;
+  margin: 20px 0 8px;
+}
+
+.reporte h3 {
+  font-size: 10.5pt;
+  font-weight: 600;
+  margin: 14px 0 4px;
+}
+
+.reporte-tabla {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.reporte-tabla th,
+.reporte-tabla td {
+  border-bottom: 1px solid #ddd;
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.reporte-tabla th {
+  border-bottom: 1px solid #000;
+  font-size: 9pt;
+  text-transform: uppercase;
+}
+
+.reporte-total td {
+  border-bottom: none;
+  border-top: 1px solid #000;
+  font-weight: 700;
+}
+
+.reporte-notas {
+  color: #555;
+  font-weight: 400;
+}
+
+.reporte-compra {
+  break-inside: avoid;
+  margin-bottom: 10px;
+}
+
+.reporte-pie {
+  border-top: 1px solid #ddd;
+  color: #666;
+  font-size: 9pt;
+  margin-top: 24px;
+  padding-top: 6px;
+}
+
+/* La puerta (login = cargar el respaldo) ---------------------------------- */
+
+/* La app se oculta entera mientras no hay sesión. `.marco` fija su display, así
+   que [hidden] necesita ganarle explícitamente. */
+.marco[hidden] {
+  display: none;
+}
+
+.portada {
+  align-items: center;
+  background: var(--fondo);
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.portada-tarjeta {
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-hoja);
+  box-shadow: var(--sombra-hoja);
+  max-width: 380px;
+  padding: 32px 28px;
+  text-align: center;
+  width: 100%;
+}
+
+.portada-marca h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.portada-marca p {
+  color: var(--tenue);
+  margin: 2px 0 0;
+}
+
+.portada-ayuda {
+  color: var(--tenue);
+  font-size: 13px;
+  margin: 18px 0 16px;
+}
+
+.portada-entrar {
+  display: inline-block;
+  font-size: 13.5px;
+  padding: 8px 18px;
+}
+
+.portada-archivo {
+  display: none;
+}
+
+.portada-recuperar {
+  background: none;
+  border: none;
+  color: var(--tenue);
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  font-size: 12px;
+  margin: 22px auto 0;
+  max-width: 260px;
+  padding: 6px;
+  text-decoration: underline;
+}
+
+.portada-recuperar:hover {
+  color: var(--texto);
+}
+
+.portada-recuperar:focus-visible,
+.portada-entrar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+.portada-aviso {
+  background: var(--aviso-suave);
+  border: 1px solid var(--aviso);
+  border-radius: var(--radio-control);
+  margin-top: 18px;
+  padding: 12px;
+  text-align: left;
+}
+
+.portada-aviso p {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+
+.portada-fechas {
+  color: var(--tenue);
+  font-size: 11.5px;
+}
+
+.portada-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Indicador de guardado en la barra de control --------------------------- */
+
+.guardado {
+  align-items: center;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.guardado-texto {
+  color: var(--tenue);
+}
+
+.guardado-texto.es-ok {
+  color: var(--exito);
+}
+
+.guardado.es-sucio .guardado-texto {
+  color: var(--aviso);
+}
+
+.guardado-punto {
+  background: var(--aviso);
+  border-radius: 50%;
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+}
+
+@media (max-width: 560px) {
+  /* En estrecho, el punto y el botón bastan; el texto largo se va. */
+  .guardado.es-sucio .guardado-texto {
+    display: none;
+  }
+}

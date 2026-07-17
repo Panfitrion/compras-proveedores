@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compras y proveedores</title>
+    <link rel="stylesheet" href="src/styles/main.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📦</text></svg>"
+    />
+  </head>
+  <body>
+    <!-- Primero en el DOM para que sea lo primero que recibe el Tab: deja saltar
+         la barra lateral en vez de tabular por ella en cada pantalla. Solo se
+         ve cuando tiene el foco. -->
+    <a href="#contenido" class="salto">Saltar al contenido</a>
+
+    <!-- Armazón de app de Mac: barra lateral fija + área de contenido que
+         desplaza por debajo del cristal. -->
+    <div class="marco">
+      <aside id="lateral" class="lateral">
+        <header class="lateral-encabezado">
+          <h1>Compras</h1>
+          <p>y proveedores</p>
+        </header>
+        <nav id="nav" class="lateral-nav" aria-label="Secciones"></nav>
+        <footer id="lateral-pie" class="lateral-pie"></footer>
+      </aside>
+
+      <div class="area">
+        <header id="titulo-area" class="area-encabezado"></header>
+        <!-- tabindex="-1" para que pueda recibir el foco del enlace de salto sin
+             entrar en el orden de tabulación. -->
+        <main id="contenido" tabindex="-1"></main>
+      </div>
+    </div>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

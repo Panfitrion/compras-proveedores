@@ -1,0 +1,8 @@
+# Dependencias: se reinstalan solas con `npm install`. No viajan en el historial.
+node_modules/
+
+# Basura del Finder de macOS.
+.DS_Store
+
+# Respaldos que genera el harness de rsc.
+.rsc/backups/
