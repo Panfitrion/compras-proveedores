@@ -1,16 +1,19 @@
 // Reporte imprimible de un mes.
 //
-// El PDF se genera con el diálogo de impresión del navegador ("Guardar como
-// PDF"), no con una librería. La app no tiene dependencias ni paso de
-// compilación, y meter un generador de PDF de medio megabyte para armar una
-// tabla rompería eso a cambio de nada: el motor de impresión de Chrome ya
-// escribe PDF, pagina solo y respeta el tamaño de papel del usuario.
+// El reporte se abre en una VENTANA APARTE, no con el diálogo de impresión de la
+// propia app. El motivo es concreto: en la Mac del usuario el destino de
+// impresión por defecto es una impresora térmica de tickets, así que imprimir
+// desde la app mandaba el reporte a papel de ticket. Abriéndolo en su propia
+// ventana, la persona ve el reporte completo en tamaño carta y decide con calma:
+// "Guardar como PDF" (el navegador recuerda ese destino la próxima vez) o
+// imprimir donde quiera.
 //
-// El reporte se monta en un contenedor aparte que solo existe al imprimir; el
-// CSS de @media print oculta la app y muestra únicamente esto.
+// Sigue sin librerías: el motor del navegador escribe el PDF. La ventana enlaza
+// la misma hoja de estilos de la app para verse igual que en pantalla.
 
 import { formatearFecha, totalDeCompra } from '../../domain/purchases.js';
 import { formatearCantidad, formatearDinero } from '../../domain/units.js';
+import { notificar } from './toast.js';
 import { el } from '../dom.js';
 
 /**
@@ -18,41 +21,65 @@ import { el } from '../dom.js';
  * @param productoPorId Map para resolver nombres
  */
 export function imprimirMes(mes, productoPorId) {
-  const contenedor = document.getElementById('impresion') ?? crearContenedor();
-  contenedor.replaceChildren(reporteDeMes(mes, productoPorId));
-
-  // Chrome usa el título del documento como nombre sugerido del archivo.
-  const titulo = document.title;
-  document.title = `Compras ${mes.mes}`;
-
-  // El reporte NO se borra con un temporizador. En Safari, window.print() no
-  // bloquea: devuelve el control de inmediato y el diálogo de "Guardar como PDF"
-  // sigue abierto. Un setTimeout que vaciara el reporte lo borraría mientras
-  // Safari todavía lo está guardando, y el PDF saldría en blanco. Se limpia solo
-  // al cerrar el diálogo (afterprint), y como Safari no siempre lo dispara, el
-  // título se restaura también cuando el foco vuelve a la ventana —que ocurre al
-  // cerrar el diálogo, nunca durante. Si el contenido se queda montado, no
-  // estorba: vive en display:none fuera de impresión y se reemplaza al siguiente
-  // PDF.
-  const restaurarTitulo = () => {
-    document.title = titulo;
-    window.removeEventListener('afterprint', alTerminar);
-    window.removeEventListener('focus', restaurarTitulo);
-  };
-  const alTerminar = () => {
-    contenedor.replaceChildren();
-    restaurarTitulo();
-  };
-  window.addEventListener('afterprint', alTerminar);
-  window.addEventListener('focus', restaurarTitulo, { once: true });
-
-  window.print();
+  const ventana = window.open('', '_blank');
+  if (!ventana) {
+    // Sin permiso para ventanas emergentes no hay a dónde abrir el reporte.
+    notificar('Permite las ventanas emergentes para ver el PDF del mes', { tipo: 'info' });
+    return;
+  }
+  escribirReporte(ventana.document, mes, productoPorId, hrefDeEstilos());
 }
 
-function crearContenedor() {
-  const contenedor = el('div', { id: 'impresion' });
-  document.body.append(contenedor);
-  return contenedor;
+/** La hoja de estilos de la app, para que la ventana del reporte se vea igual. */
+function hrefDeEstilos() {
+  return document.querySelector('link[rel="stylesheet"]')?.href ?? '';
+}
+
+/**
+ * Llena un documento con el reporte, una barra para guardarlo (que no aparece en
+ * el PDF) y sus estilos. Se exporta aparte de `imprimirMes` para poder probarlo
+ * contra un documento suelto, sin abrir ventanas de verdad.
+ */
+export function escribirReporte(doc, mes, productoPorId, cssHref = '') {
+  doc.title = `Compras ${mes.mes}`;
+
+  if (cssHref) {
+    const enlace = doc.createElement('link');
+    enlace.rel = 'stylesheet';
+    enlace.href = cssHref;
+    doc.head.appendChild(enlace);
+  }
+
+  const estilo = doc.createElement('style');
+  estilo.textContent = [
+    // El reporte es papel: blanco con tinta negra en pantalla, sea cual sea el
+    // tema de la app.
+    'body { background: #fff; color: #000; margin: 0; padding: 24px 28px 48px; }',
+    '.reporte-barra { display: flex; align-items: center; gap: 12px; margin: 0 0 20px; }',
+    '.reporte-barra button { font: inherit; font-size: 13px; font-weight: 500; padding: 7px 16px; border: 0; border-radius: 6px; background: #0c6357; color: #fff; cursor: pointer; }',
+    '.reporte-barra span { color: #555; font-size: 12px; }',
+    // Al guardar/imprimir, la barra desaparece: el PDF es solo el reporte.
+    '@media print { .reporte-barra { display: none !important; } body { padding: 0; } @page { margin: 18mm; } }',
+  ].join('\n');
+  doc.head.appendChild(estilo);
+
+  const boton = doc.createElement('button');
+  boton.type = 'button';
+  boton.textContent = 'Guardar como PDF';
+  boton.addEventListener('click', () => doc.defaultView?.print());
+
+  const pista = doc.createElement('span');
+  pista.textContent = 'En “Destino”, elige “Guardar como PDF”.';
+
+  const barra = doc.createElement('div');
+  barra.className = 'reporte-barra';
+  barra.append(boton, pista);
+
+  // reporteDeMes crea nodos en el documento de la app; hay que importarlos al
+  // documento de la ventana antes de insertarlos.
+  const hoja = doc.importNode(reporteDeMes(mes, productoPorId), true);
+
+  doc.body.append(barra, hoja);
 }
 
 /**

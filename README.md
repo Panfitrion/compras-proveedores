@@ -23,6 +23,11 @@ carpeta que se sincronice (iCloud Drive, por ejemplo).
 Como no hay servidor, **este login da identidad, no seguridad**: es tu forma de
 cargar tu negocio, no un candado contra terceros.
 
+## El PDF del mes
+
+El PDF se abre en una ventana aparte, en tamaño carta, con un botón "Guardar como
+PDF". Así eliges tú el destino (y no se va a la impresora por defecto).
+
 ## Correrla en tu propia computadora
 
 No hace falta instalar nada para usarla. Para desarrollo:
