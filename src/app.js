@@ -12,6 +12,9 @@ import { el, vaciar } from './ui/dom.js';
 import { vistaCatalogo } from './ui/views/catalogo.js';
 import { vistaCompras } from './ui/views/compras.js';
 import { vistaDatos } from './ui/views/datos.js';
+import { vistaIngresos } from './ui/views/ingresos.js';
+import { vistaServicios } from './ui/views/servicios.js';
+import { vistaResumen } from './ui/views/resumen.js';
 
 // La única línea que ata la app a localStorage. Para mudarse a un servidor se
 // cambia por `configurarRepositorio(apiRepo)` y nada más.
@@ -24,7 +27,13 @@ const GRUPOS = [
     titulo: 'Día a día',
     vistas: [
       { id: 'compras', titulo: 'Compras', render: vistaCompras, contador: 'compras' },
+      { id: 'ingresos', titulo: 'Ingresos', render: vistaIngresos },
+      { id: 'servicios', titulo: 'Servicios', render: vistaServicios },
     ],
+  },
+  {
+    titulo: 'Resumen',
+    vistas: [{ id: 'resumen', titulo: 'Resumen del mes', render: vistaResumen }],
   },
   {
     titulo: 'Configuración',
@@ -42,6 +51,9 @@ const VISTAS = GRUPOS.flatMap((g) => g.vistas);
 
 const SUBTITULOS = {
   compras: 'Registra lo que compraste y revisa el gasto de cada mes.',
+  ingresos: 'Lo que entró este mes: efectivo, tarjetas y clientes.',
+  servicios: 'Los servicios del mes: agua, luz, renta y demás.',
+  resumen: 'Cuánto fue de compras, de servicios y de ingresos, cada uno por su lado.',
   catalogo: 'Tus proveedores, tus productos y a cuánto te vende cada quien.',
   datos: 'Respalda o restaura toda tu información.',
 };

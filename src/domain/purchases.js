@@ -11,6 +11,24 @@ export function mesDe(fecha) {
   return fecha.slice(0, 7);
 }
 
+/**
+ * El mes en curso como 'YYYY-MM', leído del reloj local (no en UTC: en México
+ * el día 1 a medianoche caería en el mes anterior si se usara toISOString).
+ */
+export function mesActual() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** '2026-07' con un salto de meses: mesVecino('2026-01', -1) -> '2025-12'. */
+export function mesVecino(mes, salto) {
+  const [anio, numero] = mes.split('-').map(Number);
+  const total = (anio * 12 + (numero - 1)) + salto;
+  const a = Math.floor(total / 12);
+  const m = (total % 12) + 1;
+  return `${a}-${String(m).padStart(2, '0')}`;
+}
+
 export function totalDeCompra(compra) {
   return compra.renglones.reduce((suma, r) => suma + r.precio, 0);
 }

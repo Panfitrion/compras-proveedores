@@ -1462,3 +1462,37 @@ main {
     display: none;
   }
 }
+
+/* Vistas mensuales (ingresos, servicios, resumen) ------------------------- */
+
+.selector-mes {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.selector-mes-etiqueta {
+  font-size: 14px;
+  min-width: 150px;
+  text-align: center;
+}
+
+.total-mes {
+  align-items: center;
+  border-top: 2px solid var(--linea);
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 10px 6px 2px;
+}
+
+.total-mes strong {
+  font-size: 15px;
+}
+
+/* Sub-renglones de la renta (efectivo / tarjeta), sangrados y en tono tenue. */
+.sub {
+  color: var(--tenue);
+  padding-left: 14px;
+}

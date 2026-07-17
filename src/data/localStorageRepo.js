@@ -10,10 +10,12 @@ import {
   COLECCIONES,
   nuevoId,
   validarCompra,
+  validarIngreso,
   validarOferta,
   validarProducto,
   validarProveedor,
   validarRenglon,
+  validarServicios,
 } from './schema.js';
 
 const PREFIJO = 'proveedores.v1';
@@ -83,6 +85,25 @@ function reemplazar(coleccion, id, registro) {
   if (i === -1) throw new ErrorDeValidacion({ general: 'Ese registro ya no existe' });
   // El id y el creadoEn no se tocan nunca: son la identidad del registro.
   const actualizado = { ...filas[i], ...registro, id: filas[i].id, creadoEn: filas[i].creadoEn };
+  filas[i] = actualizado;
+  escribir(coleccion, filas);
+  return actualizado;
+}
+
+/**
+ * Ingresos y servicios llevan UN registro por mes: la clave natural es el mes,
+ * no un id. Guardar sobre un mes que ya existe lo reemplaza en su sitio; uno
+ * nuevo se agrega. El `creadoEn` del original no se pierde.
+ */
+function guardarPorMes(coleccion, registro) {
+  const filas = leer(coleccion);
+  const i = filas.findIndex((f) => f.mes === registro.mes);
+  if (i === -1) {
+    const nuevo = { ...registro, creadoEn: new Date().toISOString() };
+    escribir(coleccion, [...filas, nuevo]);
+    return nuevo;
+  }
+  const actualizado = { ...filas[i], ...registro, creadoEn: filas[i].creadoEn };
   filas[i] = actualizado;
   escribir(coleccion, filas);
   return actualizado;
@@ -271,6 +292,34 @@ export const localStorageRepo = {
 
   async eliminarCompra(id) {
     borrar('compras', id);
+  },
+
+  async listarIngresos() {
+    return leer('ingresos');
+  },
+
+  async obtenerIngreso(mes) {
+    return leer('ingresos').find((r) => r.mes === mes) ?? null;
+  },
+
+  async guardarIngreso(datos) {
+    const { valido, errores, registro } = validarIngreso(datos);
+    if (!valido) throw new ErrorDeValidacion(errores);
+    return guardarPorMes('ingresos', registro);
+  },
+
+  async listarServicios() {
+    return leer('servicios');
+  },
+
+  async obtenerServicios(mes) {
+    return leer('servicios').find((r) => r.mes === mes) ?? null;
+  },
+
+  async guardarServicios(datos) {
+    const { valido, errores, registro } = validarServicios(datos);
+    if (!valido) throw new ErrorDeValidacion(errores);
+    return guardarPorMes('servicios', registro);
   },
 
   async exportar() {

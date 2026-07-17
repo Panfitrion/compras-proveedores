@@ -27,6 +27,12 @@
  *   listarCompras()            -> Promise<Compra[]>
  *   agregarCompra(datos)       -> Promise<Compra>
  *   eliminarCompra(id)         -> Promise<void>
+ *   listarIngresos()           -> Promise<Ingreso[]>
+ *   obtenerIngreso(mes)        -> Promise<Ingreso|null>
+ *   guardarIngreso(datos)      -> Promise<Ingreso>   (upsert por mes)
+ *   listarServicios()          -> Promise<Servicio[]>
+ *   obtenerServicios(mes)      -> Promise<Servicio|null>
+ *   guardarServicios(datos)    -> Promise<Servicio>  (upsert por mes)
  *   exportar()                 -> Promise<object>
  *   importar(datos)            -> Promise<void>
  *   ultimoCambio()             -> Promise<string>   (ISO, o '' si nunca)
@@ -48,6 +54,12 @@ const METODOS = [
   'listarCompras',
   'agregarCompra',
   'eliminarCompra',
+  'listarIngresos',
+  'obtenerIngreso',
+  'guardarIngreso',
+  'listarServicios',
+  'obtenerServicios',
+  'guardarServicios',
   'exportar',
   'importar',
   'ultimoCambio',

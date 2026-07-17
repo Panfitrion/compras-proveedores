@@ -100,5 +100,20 @@ export function datosDeEjemplo() {
     },
   ];
 
-  return { version: 3, exportadoEn: ahora(), proveedores, productos, ofertas, compras };
+  // Ingresos y servicios de ejemplo para los mismos dos meses, así el resumen
+  // muestra las tres categorías desde el principio.
+  const mesActual = fechaRelativa(0, 1).slice(0, 7);
+  const mesPasado = fechaRelativa(1, 1).slice(0, 7);
+
+  const ingresos = [
+    { mes: mesActual, efectivo: 38000, tarjetas: 21500, clientes: 6400, creadoEn: ahora() },
+    { mes: mesPasado, efectivo: 41200, tarjetas: 18900, clientes: 5100, creadoEn: ahora() },
+  ];
+
+  const servicios = [
+    { mes: mesActual, agua: 320, luz: 1450, pension: 900, basura: 180, limpieza: 600, renta: { total: 12000, efectivo: 5000 }, creadoEn: ahora() },
+    { mes: mesPasado, agua: 300, luz: 1380, pension: 900, basura: 180, limpieza: 600, renta: { total: 12000, efectivo: 6000 }, creadoEn: ahora() },
+  ];
+
+  return { version: 3, exportadoEn: ahora(), proveedores, productos, ofertas, compras, ingresos, servicios };
 }

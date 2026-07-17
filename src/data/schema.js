@@ -2,8 +2,18 @@
 // tanto la UI como cualquier repositorio futuro (una API) validen igual.
 
 import { esAutomedible, MEDIBLES } from '../domain/units.js';
+import { CATEGORIAS_INGRESOS, CATEGORIAS_SERVICIOS } from '../domain/finanzas.js';
 
-export const COLECCIONES = ['proveedores', 'productos', 'ofertas', 'compras'];
+export const COLECCIONES = [
+  'proveedores',
+  'productos',
+  'ofertas',
+  'compras',
+  'ingresos',
+  'servicios',
+];
+
+const ES_MES = /^\d{4}-\d{2}$/;
 
 export function nuevoId() {
   return crypto.randomUUID();
@@ -194,4 +204,53 @@ export function validarOferta(datos, producto) {
       precio,
     },
   };
+}
+
+/** Un vacío cuenta como 0; solo un negativo es error. */
+function montoNoNegativo(valor, errores, campo) {
+  const n = numero(valor);
+  const monto = Number.isFinite(n) ? n : 0;
+  if (monto < 0) errores[campo] = 'No puede ser negativo';
+  return monto;
+}
+
+/**
+ * Los ingresos del mes: un registro por mes con tres canales, todos dinero que
+ * ya entró. La clave es el mes 'YYYY-MM'.
+ */
+export function validarIngreso(datos) {
+  const errores = {};
+  const mes = texto(datos.mes);
+  if (!ES_MES.test(mes)) errores.mes = 'Falta el mes';
+
+  const registro = { mes };
+  for (const k of CATEGORIAS_INGRESOS) registro[k] = montoNoNegativo(datos[k], errores, k);
+
+  return { valido: Object.keys(errores).length === 0, errores, registro };
+}
+
+/**
+ * Los gastos de servicios del mes. Cinco fijos y la renta, que se paga parte en
+ * efectivo y el resto en tarjeta: se guarda el total y el efectivo, y la tarjeta
+ * se calcula (no se guarda un dato que se puede derivar y quedaría desfasado).
+ */
+export function validarServicios(datos) {
+  const errores = {};
+  const mes = texto(datos.mes);
+  if (!ES_MES.test(mes)) errores.mes = 'Falta el mes';
+
+  const registro = { mes };
+  for (const k of CATEGORIAS_SERVICIOS) registro[k] = montoNoNegativo(datos[k], errores, k);
+
+  // Renta ausente -> 0; presente (incluido 0) -> se respeta. El valor con el que
+  // arranca un mes nuevo lo decide la vista (hereda el del mes anterior), no el
+  // esquema: así no hay ninguna renta concreta escrita en el código.
+  const totalCrudo = numero(datos.renta?.total);
+  const total = Number.isFinite(totalCrudo) ? totalCrudo : 0;
+  const efectivo = montoNoNegativo(datos.renta?.efectivo, errores, 'rentaEfectivo');
+  if (total < 0) errores.rentaTotal = 'No puede ser negativo';
+  else if (efectivo > total) errores.rentaEfectivo = 'El efectivo no puede ser mayor que la renta';
+
+  registro.renta = { total, efectivo };
+  return { valido: Object.keys(errores).length === 0, errores, registro };
 }
